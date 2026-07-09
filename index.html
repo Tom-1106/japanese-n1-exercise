@@ -1,0 +1,180 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>日语 N1 学习 — 单词 & 口语</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@400;500;700&family=Noto+Sans+SC:wght@400;500;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <div class="app">
+    <header class="header">
+      <div class="header-inner">
+        <div class="logo">
+          <span class="logo-icon">日</span>
+          <div>
+            <h1>日语 N1 学习</h1>
+            <p class="subtitle">单词记忆 · 口语发音</p>
+          </div>
+        </div>
+        <div class="stats-bar" id="statsBar">
+          <div class="stat">
+            <span class="stat-value" id="statLearned">0</span>
+            <span class="stat-label">已掌握</span>
+          </div>
+          <div class="stat">
+            <span class="stat-value" id="statTotal">60</span>
+            <span class="stat-label">总词汇</span>
+          </div>
+          <div class="stat">
+            <span class="stat-value" id="statStreak">0</span>
+            <span class="stat-label">连续天数</span>
+          </div>
+        </div>
+      </div>
+    </header>
+
+    <nav class="tabs">
+      <button class="tab active" data-tab="vocab">📚 单词练习</button>
+      <button class="tab" data-tab="speaking">🎤 口语练习</button>
+    </nav>
+
+    <main class="main">
+      <!-- 单词练习 -->
+      <section id="vocabPanel" class="panel active">
+        <div class="mode-switch">
+          <button class="mode-btn active" data-mode="flashcard">闪卡记忆</button>
+          <button class="mode-btn" data-mode="quiz">选择题</button>
+          <button class="mode-btn" data-mode="typing">拼写测试</button>
+        </div>
+
+        <!-- 闪卡模式 -->
+        <div id="flashcardMode" class="mode-panel active">
+          <div class="progress-row">
+            <span id="flashProgress">1 / 60</span>
+            <div class="progress-bar"><div class="progress-fill" id="flashProgressBar"></div></div>
+          </div>
+          <div class="flashcard" id="flashcard">
+            <div class="flashcard-inner" id="flashcardInner">
+              <div class="flashcard-front">
+                <span class="card-label">日语</span>
+                <p class="card-word" id="flashWord">顕著</p>
+                <p class="card-hint">点击卡片查看释义</p>
+              </div>
+              <div class="flashcard-back">
+                <span class="card-label">释义</span>
+                <p class="card-reading" id="flashReading">けんちょ</p>
+                <p class="card-meaning" id="flashMeaning">显著，明显</p>
+                <p class="card-example" id="flashExample"></p>
+              </div>
+            </div>
+          </div>
+          <div class="card-actions">
+            <button class="btn btn-outline" id="btnHard">😓 不熟</button>
+            <button class="btn btn-primary" id="btnFlip">翻转卡片</button>
+            <button class="btn btn-success" id="btnEasy">✅ 已掌握</button>
+          </div>
+          <button class="btn btn-ghost" id="btnSpeakFlash">🔊 听发音</button>
+        </div>
+
+        <!-- 选择题模式 -->
+        <div id="quizMode" class="mode-panel">
+          <div class="progress-row">
+            <span id="quizProgress">1 / 10</span>
+            <span class="score" id="quizScore">得分: 0</span>
+          </div>
+          <div class="quiz-card">
+            <p class="quiz-question" id="quizWord">顕著</p>
+            <p class="quiz-sub" id="quizReading">けんちょ</p>
+            <p class="quiz-prompt">请选择正确的中文释义：</p>
+            <div class="quiz-options" id="quizOptions"></div>
+          </div>
+          <button class="btn btn-primary hidden" id="btnNextQuiz">下一题 →</button>
+        </div>
+
+        <!-- 拼写测试 -->
+        <div id="typingMode" class="mode-panel">
+          <div class="progress-row">
+            <span id="typingProgress">1 / 10</span>
+            <span class="score" id="typingScore">正确: 0</span>
+          </div>
+          <div class="typing-card">
+            <p class="typing-meaning" id="typingMeaning">显著，明显</p>
+            <p class="typing-prompt">请输入对应的日语汉字：</p>
+            <input type="text" class="typing-input" id="typingInput" placeholder="输入日语汉字..." autocomplete="off">
+            <p class="typing-feedback" id="typingFeedback"></p>
+          </div>
+          <div class="typing-actions">
+            <button class="btn btn-outline" id="btnTypingHint">💡 提示读音</button>
+            <button class="btn btn-primary" id="btnTypingCheck">确认</button>
+          </div>
+        </div>
+      </section>
+
+      <!-- 口语练习 -->
+      <section id="speakingPanel" class="panel">
+        <div class="speaking-intro">
+          <p>朗读屏幕上的日语词汇或例句，系统将通过语音识别评估你的发音。</p>
+          <p class="note">💡 建议使用 Chrome / Edge 浏览器，并允许麦克风权限。日语识别需浏览器支持。</p>
+        </div>
+
+        <div class="speaking-mode-switch">
+          <button class="mode-btn active" data-speak-mode="word">单词朗读</button>
+          <button class="mode-btn" data-speak-mode="sentence">例句朗读</button>
+        </div>
+
+        <div class="speaking-card">
+          <div class="speaking-target">
+            <span class="speaking-label" id="speakLabel">请朗读：</span>
+            <p class="speaking-word" id="speakTarget">顕著</p>
+            <p class="speaking-reading" id="speakReading">けんちょ</p>
+            <p class="speaking-meaning" id="speakMeaning">显著，明显</p>
+          </div>
+
+          <div class="mic-area">
+            <button class="mic-btn" id="micBtn" aria-label="开始录音">
+              <svg viewBox="0 0 24 24" fill="currentColor" width="32" height="32">
+                <path d="M12 14c1.66 0 3-1.34 3-3V5c0-1.66-1.34-3-3-3S9 3.34 9 5v6c0 1.66 1.34 3 3 3z"/>
+                <path d="M17 11c0 2.76-2.24 5-5 5s-5-2.24-5-5H5c0 3.53 2.61 6.43 6 6.92V21h2v-3.08c3.39-.49 6-3.39 6-6.92h-2z"/>
+              </svg>
+            </button>
+            <p class="mic-status" id="micStatus">点击麦克风开始朗读</p>
+          </div>
+
+          <div class="speaking-result hidden" id="speakResult">
+            <div class="result-header">
+              <span class="result-badge" id="resultBadge">优秀</span>
+              <span class="result-score" id="resultScore">95%</span>
+            </div>
+            <p class="result-text">你说的是：<strong id="resultTranscript"></strong></p>
+            <p class="result-text">目标：<strong id="resultTarget"></strong></p>
+            <p class="result-tip" id="resultTip"></p>
+          </div>
+
+          <div class="speaking-actions">
+            <button class="btn btn-outline" id="btnListenModel">🔊 听标准发音</button>
+            <button class="btn btn-primary" id="btnNextSpeak">下一个 →</button>
+          </div>
+        </div>
+
+        <div class="speaking-history">
+          <h3>今日口语记录</h3>
+          <ul id="speakHistory" class="history-list">
+            <li class="history-empty">还没有练习记录，开始朗读吧！</li>
+          </ul>
+        </div>
+      </section>
+    </main>
+
+    <footer class="footer">
+      <p>JLPT N1 词汇练习 · 数据保存在本地浏览器</p>
+    </footer>
+  </div>
+
+  <script src="vocabulary.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
