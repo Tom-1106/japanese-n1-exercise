@@ -140,18 +140,28 @@ function tryWebSpeech(text) {
   });
 }
 
-function speakJapanese(text, reading) {
-  const speakText = (reading && reading.trim()) ? reading.trim() : text;
-  if (!speakText) return;
-
+function speakJapaneseFallback(speakText) {
   loadVoices();
   const voices = cachedVoices.length ? cachedVoices : window.speechSynthesis.getVoices();
   if (!pickJapaneseVoice(voices)) {
     speakViaAudioFallback(speakText);
     return;
   }
-
   tryWebSpeech(speakText).catch(() => speakViaAudioFallback(speakText));
+}
+
+function speakJapanese(text, reading, vocabId) {
+  const speakText = (reading && reading.trim()) ? reading.trim() : text;
+  if (!speakText) return;
+
+  if (vocabId && typeof VoiceLibrary !== 'undefined' && VoiceLibrary.isEnabled()) {
+    VoiceLibrary.playForVocab(vocabId).then((played) => {
+      if (!played) speakJapaneseFallback(speakText);
+    });
+    return;
+  }
+
+  speakJapaneseFallback(speakText);
 }
 
 function levenshtein(a, b) {
@@ -294,7 +304,7 @@ $('#btnHard').addEventListener('click', () => {
 
 $('#btnSpeakFlash').addEventListener('click', () => {
   const item = flashQueue[flashIndex];
-  speakJapanese(item.word, item.reading);
+  speakJapanese(item.word, item.reading, item.id);
 });
 
 // ── 选择题模式 ──
@@ -459,7 +469,7 @@ $('#btnNextSpeak').addEventListener('click', () => {
 $('#btnListenModel').addEventListener('click', () => {
   const item = getSpeakItem();
   if (speakMode === 'word') {
-    speakJapanese(item.word, item.reading);
+    speakJapanese(item.word, item.reading, item.id);
   } else {
     speakViaAudioFallback(item.example);
   }
@@ -586,6 +596,273 @@ $('#micBtn').addEventListener('click', () => {
   }
 });
 
+// ── 自定义发音包 ──
+
+let voiceSourceFile = null;
+let voiceMediaDuration = 0;
+
+function setVoiceStatus(msg) {
+  const el = $('#voiceStatus');
+  if (el) el.textContent = msg;
+}
+
+function populateVoiceVocabSelect() {
+  const select = $('#voiceClipVocab');
+  if (!select) return;
+  select.innerHTML = '<option value="">不绑定单词</option>' + N1_VOCABULARY.map(v =>
+    `<option value="${v.id}">${v.word}（${v.reading}）</option>`
+  ).join('');
+}
+
+async function refreshVoiceProfiles() {
+  const select = $('#voiceProfileSelect');
+  if (!select) return;
+
+  const profiles = await VoiceLibrary.listProfiles();
+  const settings = VoiceLibrary.getSettings();
+
+  if (!profiles.length) {
+    select.innerHTML = '<option value="">请先新建发音包</option>';
+    return;
+  }
+
+  select.innerHTML = profiles.map(p =>
+    `<option value="${p.id}">${p.name}</option>`
+  ).join('');
+
+  if (settings.activeProfileId && profiles.some(p => p.id === settings.activeProfileId)) {
+    select.value = settings.activeProfileId;
+  } else {
+    select.value = profiles[0].id;
+    settings.activeProfileId = profiles[0].id;
+    VoiceLibrary.saveSettings(settings);
+  }
+
+  await refreshVoiceClipList();
+}
+
+async function refreshVoiceClipList() {
+  const list = $('#voiceClipList');
+  const profileId = $('#voiceProfileSelect')?.value;
+  if (!list) return;
+
+  if (!profileId) {
+    list.innerHTML = '<li class="history-empty">请先新建发音包。</li>';
+    return;
+  }
+
+  const clips = await VoiceLibrary.listClips(profileId);
+  if (!clips.length) {
+    list.innerHTML = '<li class="history-empty">还没有样本，请先截取或录音。</li>';
+    return;
+  }
+
+  list.innerHTML = clips.map(clip => {
+    const vocab = clip.vocabId ? N1_VOCABULARY.find(v => v.id === clip.vocabId) : null;
+    const bind = vocab ? ` · 绑定 ${vocab.word}` : '';
+    return `
+      <li class="voice-clip-item">
+        <div>
+          <strong>${clip.label}</strong>
+          <span class="voice-clip-meta">${clip.sourceName || '录音'}${bind}</span>
+        </div>
+        <div class="voice-clip-actions">
+          <button class="btn btn-ghost btn-sm" data-play-clip="${clip.id}" type="button">播放</button>
+          <button class="btn btn-ghost btn-sm" data-del-clip="${clip.id}" type="button">删除</button>
+        </div>
+      </li>`;
+  }).join('');
+
+  list.querySelectorAll('[data-play-clip]').forEach(btn => {
+    btn.addEventListener('click', () => VoiceLibrary.playClip(btn.dataset.playClip));
+  });
+  list.querySelectorAll('[data-del-clip]').forEach(btn => {
+    btn.addEventListener('click', async () => {
+      await VoiceLibrary.deleteClip(btn.dataset.delClip);
+      await refreshVoiceClipList();
+    });
+  });
+}
+
+function resetVoicePreview() {
+  voiceSourceFile = null;
+  voiceMediaDuration = 0;
+  $('#voicePreviewWrap')?.classList.add('hidden');
+  const video = $('#voicePreviewVideo');
+  const audio = $('#voicePreviewAudio');
+  if (video) {
+    video.classList.add('hidden');
+    video.removeAttribute('src');
+    video.load();
+  }
+  if (audio) {
+    audio.classList.add('hidden');
+    audio.removeAttribute('src');
+    audio.load();
+  }
+}
+
+function initVoicePanel() {
+  if (typeof VoiceLibrary === 'undefined') return;
+
+  populateVoiceVocabSelect();
+  refreshVoiceProfiles();
+
+  const settings = VoiceLibrary.getSettings();
+  $('#voicePreferCustom').checked = settings.preferCustom;
+
+  $('#voicePreferCustom')?.addEventListener('change', (e) => {
+    const s = VoiceLibrary.getSettings();
+    s.preferCustom = e.target.checked;
+    VoiceLibrary.saveSettings(s);
+  });
+
+  $('#voiceProfileSelect')?.addEventListener('change', (e) => {
+    const s = VoiceLibrary.getSettings();
+    s.activeProfileId = e.target.value || null;
+    VoiceLibrary.saveSettings(s);
+    refreshVoiceClipList();
+  });
+
+  $('#btnNewProfile')?.addEventListener('click', async () => {
+    const name = prompt('发音包名称（如：NHK 新闻、老师录音）');
+    if (!name?.trim()) return;
+    await VoiceLibrary.createProfile(name.trim());
+    await refreshVoiceProfiles();
+    setVoiceStatus('发音包已创建');
+  });
+
+  $('#btnDeleteProfile')?.addEventListener('click', async () => {
+    const id = $('#voiceProfileSelect')?.value;
+    if (!id) return;
+    if (!confirm('确定删除该发音包及全部样本？')) return;
+    await VoiceLibrary.deleteProfile(id);
+    await refreshVoiceProfiles();
+    setVoiceStatus('发音包已删除');
+  });
+
+  $('#voiceFileInput')?.addEventListener('change', (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return resetVoicePreview();
+
+    voiceSourceFile = file;
+    const url = URL.createObjectURL(file);
+    const isVideo = file.type.startsWith('video/');
+    const video = $('#voicePreviewVideo');
+    const audio = $('#voicePreviewAudio');
+
+    $('#voicePreviewWrap').classList.remove('hidden');
+
+    if (isVideo) {
+      audio.classList.add('hidden');
+      video.classList.remove('hidden');
+      video.src = url;
+      video.onloadedmetadata = () => {
+        voiceMediaDuration = video.duration;
+        $('#voiceStartSec').value = '0';
+        $('#voiceEndSec').value = Math.min(3, video.duration).toFixed(1);
+        setVoiceStatus(`已加载视频，总长 ${video.duration.toFixed(1)} 秒`);
+      };
+    } else {
+      video.classList.add('hidden');
+      audio.classList.remove('hidden');
+      audio.src = url;
+      audio.onloadedmetadata = () => {
+        voiceMediaDuration = audio.duration;
+        $('#voiceStartSec').value = '0';
+        $('#voiceEndSec').value = Math.min(3, audio.duration).toFixed(1);
+        setVoiceStatus(`已加载音频，总长 ${audio.duration.toFixed(1)} 秒`);
+      };
+    }
+  });
+
+  $('#btnVoicePreviewSeg')?.addEventListener('click', async () => {
+    if (!voiceSourceFile) return;
+    const start = parseFloat($('#voiceStartSec').value);
+    const end = parseFloat($('#voiceEndSec').value);
+    setVoiceStatus('正在截取试听…');
+    try {
+      const blob = await VoiceLibrary.extractSegment(voiceSourceFile, start, end);
+      await VoiceLibrary.playBlob(blob);
+      setVoiceStatus('试听播放中');
+    } catch (err) {
+      setVoiceStatus(err.message || '截取失败');
+    }
+  });
+
+  $('#btnVoiceSaveSeg')?.addEventListener('click', async () => {
+    const profileId = $('#voiceProfileSelect')?.value;
+    if (!profileId) {
+      setVoiceStatus('请先新建并选择发音包');
+      return;
+    }
+    if (!voiceSourceFile) {
+      setVoiceStatus('请先上传音频或视频');
+      return;
+    }
+
+    const start = parseFloat($('#voiceStartSec').value);
+    const end = parseFloat($('#voiceEndSec').value);
+    const label = $('#voiceClipLabel').value.trim() || `样本 ${new Date().toLocaleTimeString('zh-CN')}`;
+    const vocabId = $('#voiceClipVocab').value || null;
+
+    setVoiceStatus('正在保存样本…');
+    try {
+      const blob = await VoiceLibrary.extractSegment(voiceSourceFile, start, end);
+      await VoiceLibrary.saveClip({
+        profileId,
+        label,
+        vocabId,
+        sourceName: voiceSourceFile.name,
+        startSec: start,
+        endSec: end,
+        blob,
+      });
+      $('#voiceClipLabel').value = '';
+      await refreshVoiceClipList();
+      setVoiceStatus('样本已保存，绑定单词后学习时会优先播放');
+    } catch (err) {
+      setVoiceStatus(err.message || '保存失败');
+    }
+  });
+
+  $('#btnVoiceRecord')?.addEventListener('click', async () => {
+    const profileId = $('#voiceProfileSelect')?.value;
+    if (!profileId) {
+      setVoiceStatus('请先新建发音包');
+      return;
+    }
+    if (!navigator.mediaDevices?.getUserMedia) {
+      setVoiceStatus('当前浏览器不支持录音');
+      return;
+    }
+
+    setVoiceStatus('录音中…请朗读（5 秒）');
+    $('#btnVoiceRecord').disabled = true;
+    try {
+      const blob = await VoiceLibrary.recordFromMic(5);
+      const label = $('#voiceClipLabel').value.trim() || `录音 ${new Date().toLocaleTimeString('zh-CN')}`;
+      const vocabId = $('#voiceClipVocab').value || null;
+      await VoiceLibrary.saveClip({
+        profileId,
+        label,
+        vocabId,
+        sourceName: '麦克风录音',
+        startSec: 0,
+        endSec: 5,
+        blob,
+      });
+      $('#voiceClipLabel').value = '';
+      await refreshVoiceClipList();
+      setVoiceStatus('录音已保存');
+    } catch (err) {
+      setVoiceStatus(err.message || '录音失败，请允许麦克风权限');
+    } finally {
+      $('#btnVoiceRecord').disabled = false;
+    }
+  });
+}
+
 // ── 初始化 ──
 
 if ('speechSynthesis' in window) {
@@ -599,3 +876,4 @@ renderFlashcard();
 renderSpeaking();
 renderSpeakHistory();
 initSpeechRecognition();
+initVoicePanel();

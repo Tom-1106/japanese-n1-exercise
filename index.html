@@ -17,7 +17,7 @@
           <span class="logo-icon">日</span>
           <div>
             <h1>日语 N1 学习</h1>
-            <p class="subtitle">单词记忆 · 口语发音</p>
+            <p class="subtitle">单词记忆 · 口语发音 · 自定义发音包</p>
           </div>
         </div>
         <div class="stats-bar" id="statsBar">
@@ -40,6 +40,7 @@
     <nav class="tabs">
       <button class="tab active" data-tab="vocab">📚 单词练习</button>
       <button class="tab" data-tab="speaking">🎤 口语练习</button>
+      <button class="tab" data-tab="voice">🎧 发音包</button>
     </nav>
 
     <main class="main">
@@ -167,14 +168,75 @@
           </ul>
         </div>
       </section>
+
+      <!-- 自定义发音包 -->
+      <section id="voicePanel" class="panel">
+        <div class="voice-intro">
+          <p><strong>关于「训练 TTS 语音包」：</strong>真正的 AI 语音克隆需要在服务器上用 GPU 训练，纯网页应用无法实现。本功能提供<strong>自定义发音样本库</strong>——从音频/视频截取片段，绑定到单词后，学习时会优先播放你的样本。</p>
+        </div>
+
+        <div class="voice-card">
+          <h3>发音包设置</h3>
+          <div class="voice-row">
+            <label class="voice-check">
+              <input type="checkbox" id="voicePreferCustom" checked>
+              学习时优先使用自定义发音
+            </label>
+          </div>
+          <div class="voice-row">
+            <select id="voiceProfileSelect" class="voice-select"></select>
+            <button class="btn btn-outline" id="btnNewProfile" type="button">新建发音包</button>
+            <button class="btn btn-ghost" id="btnDeleteProfile" type="button">删除</button>
+          </div>
+        </div>
+
+        <div class="voice-card">
+          <h3>从音频 / 视频截取</h3>
+          <div class="voice-row">
+            <input type="file" id="voiceFileInput" accept="audio/*,video/*" class="voice-file">
+          </div>
+          <div id="voicePreviewWrap" class="voice-preview hidden">
+            <video id="voicePreviewVideo" controls playsinline class="voice-media hidden"></video>
+            <audio id="voicePreviewAudio" controls class="voice-media hidden"></audio>
+            <div class="voice-trim">
+              <label>开始（秒）<input type="number" id="voiceStartSec" min="0" step="0.1" value="0"></label>
+              <label>结束（秒）<input type="number" id="voiceEndSec" min="0.1" step="0.1" value="3"></label>
+            </div>
+            <div class="voice-row">
+              <button class="btn btn-outline" id="btnVoicePreviewSeg" type="button">试听片段</button>
+              <button class="btn btn-primary" id="btnVoiceSaveSeg" type="button">保存到发音包</button>
+            </div>
+          </div>
+          <div class="voice-row">
+            <input type="text" id="voiceClipLabel" class="voice-input" placeholder="样本名称，如：顕著-老师读音">
+            <select id="voiceClipVocab" class="voice-select"></select>
+          </div>
+          <p class="voice-status" id="voiceStatus">上传 MP3/WAV/MP4 等文件，设置起止秒后保存。</p>
+        </div>
+
+        <div class="voice-card">
+          <h3>或直接录音</h3>
+          <div class="voice-row">
+            <button class="btn btn-outline" id="btnVoiceRecord" type="button">🎙️ 录制 5 秒样本</button>
+          </div>
+        </div>
+
+        <div class="voice-card">
+          <h3>已保存样本</h3>
+          <ul id="voiceClipList" class="voice-clip-list">
+            <li class="history-empty">还没有样本，请先截取或录音。</li>
+          </ul>
+        </div>
+      </section>
     </main>
 
     <footer class="footer">
-      <p>JLPT N1 词汇练习 · 数据保存在本地浏览器</p>
+      <p>JLPT N1 词汇练习 · 进度与发音包保存在本地浏览器</p>
     </footer>
   </div>
 
   <script src="vocabulary.js"></script>
+  <script src="voice-library.js"></script>
   <script src="app.js"></script>
 </body>
 </html>
