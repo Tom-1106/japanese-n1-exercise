@@ -716,6 +716,30 @@ body {
   }
 }
 
+.tts-toast {
+  position: fixed;
+  bottom: 1.5rem;
+  left: 50%;
+  transform: translateX(-50%) translateY(1rem);
+  background: rgba(20, 24, 35, 0.95);
+  color: var(--text, #e8eaed);
+  padding: 0.65rem 1.1rem;
+  border-radius: 999px;
+  font-size: 0.875rem;
+  z-index: 9999;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.25s, transform 0.25s;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  max-width: 90vw;
+  text-align: center;
+}
+
+.tts-toast.visible {
+  opacity: 1;
+  transform: translateX(-50%) translateY(0);
+}
+
 @media (max-width: 480px) {
   .card-word {
     font-size: 2.25rem;

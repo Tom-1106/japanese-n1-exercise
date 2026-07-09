@@ -44,16 +44,114 @@ function updateStreak(progress) {
   return progress;
 }
 
-function speakJapanese(text) {
+// ── 日语 TTS（兼容 Android / 小米浏览器）──
+
+let cachedVoices = [];
+let fallbackAudio = null;
+
+function loadVoices() {
   if (!('speechSynthesis' in window)) return;
-  window.speechSynthesis.cancel();
-  const utter = new SpeechSynthesisUtterance(text);
-  utter.lang = 'ja-JP';
-  utter.rate = 0.85;
-  const voices = window.speechSynthesis.getVoices();
-  const jaVoice = voices.find(v => v.lang.startsWith('ja'));
-  if (jaVoice) utter.voice = jaVoice;
-  window.speechSynthesis.speak(utter);
+  cachedVoices = window.speechSynthesis.getVoices();
+}
+
+function pickJapaneseVoice(voices) {
+  const jaVoices = voices.filter(v => /^ja(-|$)/i.test(v.lang) && !/^zh/i.test(v.lang));
+  if (!jaVoices.length) return null;
+
+  const rules = [
+    v => v.lang === 'ja-JP' && v.localService,
+    v => v.lang === 'ja-JP',
+    v => /google.*japan|japanese|kyoko|otoya|haruka|naoki|microsoft.*ja/i.test(v.name),
+    v => v.lang.startsWith('ja'),
+  ];
+
+  for (const rule of rules) {
+    const voice = jaVoices.find(rule);
+    if (voice) return voice;
+  }
+  return jaVoices[0];
+}
+
+function showTtsToast(message) {
+  let toast = document.getElementById('ttsToast');
+  if (!toast) {
+    toast = document.createElement('div');
+    toast.id = 'ttsToast';
+    toast.className = 'tts-toast';
+    document.body.appendChild(toast);
+  }
+  toast.textContent = message;
+  toast.classList.add('visible');
+  clearTimeout(showTtsToast._timer);
+  showTtsToast._timer = setTimeout(() => toast.classList.remove('visible'), 2800);
+}
+
+function speakViaAudioFallback(text) {
+  if (fallbackAudio) {
+    fallbackAudio.pause();
+    fallbackAudio = null;
+  }
+
+  const url = `https://translate.googleapis.com/translate_tts?ie=UTF-8&client=gtx&tl=ja&q=${encodeURIComponent(text)}`;
+  fallbackAudio = new Audio(url);
+  fallbackAudio.play().catch(() => {
+    showTtsToast('无法播放发音，建议使用 Chrome 浏览器打开');
+  });
+}
+
+function tryWebSpeech(text) {
+  return new Promise((resolve, reject) => {
+    if (!('speechSynthesis' in window)) {
+      reject(new Error('unsupported'));
+      return;
+    }
+
+    const voices = cachedVoices.length ? cachedVoices : window.speechSynthesis.getVoices();
+    window.speechSynthesis.cancel();
+
+    const utter = new SpeechSynthesisUtterance(text);
+    utter.lang = 'ja-JP';
+    utter.rate = 0.9;
+
+    const jaVoice = pickJapaneseVoice(voices);
+    if (jaVoice) utter.voice = jaVoice;
+
+    let settled = false;
+    const finish = (ok) => {
+      if (settled) return;
+      settled = true;
+      ok ? resolve() : reject(new Error('speech failed'));
+    };
+
+    utter.onend = () => finish(true);
+    utter.onerror = () => finish(false);
+
+    window.speechSynthesis.speak(utter);
+    if (window.speechSynthesis.paused) {
+      window.speechSynthesis.resume();
+    }
+
+    // 部分浏览器（如小米自带浏览器）speak 静默失败，检测是否真正开始播放
+    setTimeout(() => {
+      if (!settled && !window.speechSynthesis.speaking) {
+        finish(false);
+      }
+    }, 350);
+  });
+}
+
+function speakJapanese(text, reading) {
+  const speakText = (reading && reading.trim()) ? reading.trim() : text;
+  if (!speakText) return;
+
+  loadVoices();
+  const voices = cachedVoices.length ? cachedVoices : window.speechSynthesis.getVoices();
+  if (!pickJapaneseVoice(voices)) {
+    speakViaAudioFallback(speakText);
+    return;
+  }
+
+  tryWebSpeech(speakText).catch(() => speakViaAudioFallback(speakText));
 }
 
 function levenshtein(a, b) {
@@ -195,7 +293,8 @@ $('#btnHard').addEventListener('click', () => {
 });
 
 $('#btnSpeakFlash').addEventListener('click', () => {
-  speakJapanese(flashQueue[flashIndex].word);
+  const item = flashQueue[flashIndex];
+  speakJapanese(item.word, item.reading);
 });
 
 // ── 选择题模式 ──
@@ -359,8 +458,11 @@ $('#btnNextSpeak').addEventListener('click', () => {
 
 $('#btnListenModel').addEventListener('click', () => {
   const item = getSpeakItem();
-  const text = speakMode === 'word' ? item.word : item.example;
-  speakJapanese(text);
+  if (speakMode === 'word') {
+    speakJapanese(item.word, item.reading);
+  } else {
+    speakViaAudioFallback(item.example);
+  }
 });
 
 function initSpeechRecognition() {
@@ -487,7 +589,9 @@ $('#micBtn').addEventListener('click', () => {
 // ── 初始化 ──
 
 if ('speechSynthesis' in window) {
-  window.speechSynthesis.onvoiceschanged = () => {};
+  loadVoices();
+  window.speechSynthesis.onvoiceschanged = loadVoices;
+  window.speechSynthesis.getVoices();
 }
 
 refreshStats();
